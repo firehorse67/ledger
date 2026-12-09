@@ -168,7 +168,7 @@
   <div id="drop" class="drop">
     <div class="ico">🧾</div>
     <h2>Drop a PDF or photo here</h2>
-    <p>utility bill, payslip, rates notice or receipt — stays on your machine</p>
+    <p>utility bill, payslip, rates notice or receipt — or paste a screenshot. Stays on your machine</p>
     <span class="browse">Choose file</span>
     <input id="file" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,.heic,.heif" class="hidden">
   </div>
@@ -337,7 +337,7 @@ function joinLineItems(items){
     if(prev.ocr&&curr.ocr)needSpace=!result.endsWith(" ");
     result+=(needSpace?" ":"")+curr.str;
   }
-  return result.trim();
+  return sorted[0].ocr?fixSplitCents(result.trim()):result.trim();
 }
 
 /* percentile-based heading level: 2=##, 1=###, 0=body.
@@ -365,6 +365,16 @@ drop.addEventListener("dragover",ev=>{ev.preventDefault();});
 drop.addEventListener("dragleave",()=>{if(--dragCounter===0)drop.classList.remove("over");});
 drop.addEventListener("drop",ev=>{ev.preventDefault();dragCounter=0;drop.classList.remove("over");setFile(ev.dataTransfer.files[0]);});
 fileInput.onchange=ev=>setFile(ev.target.files[0]);
+/* paste a screenshot or copied file. Browsers call every pasted bitmap
+   "image.png", so those get a dated name. Plain text pastes are left alone. */
+document.addEventListener("paste",ev=>{
+  const f=ev.clipboardData&&ev.clipboardData.files[0];
+  if(!f)return;
+  ev.preventDefault();
+  if(f.name!=="image.png"){setFile(f);return;}
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  setFile(new File([f],`pasted-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`,{type:f.type}));
+});
 const isPdf=f=>f.type==="application/pdf"||/\.pdf$/i.test(f.name);
 const isImage=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name);
 function setFile(f){
@@ -481,18 +491,17 @@ $("#go").onclick=async()=>{
     setProg(96,"Extracting fields…");
     const fields=extractFields(type,plainText);
     const origName=nameOf(fields);
-    const learnedCount=applyLearned(type,plainText,fields);
+    const learned=applyLearned(type,plainText,fields);
     fields.forEach(f=>{f.orig=f.val;});
-    const title=titleFor(type,fields,file.name);
     const sep="\n\n"+"-".repeat(3)+"\n\n";
     // layout mode only helps column-structured docs read from a native text
     // layer; OCR output reads far better as flowing paragraphs
     const useLayout=state.layout&&type!=="document"&&!ocrUsed;
     state.result={
-      type,pages:n,ocrUsed,ocrConfidence,origName,learnedCount,
+      type,pages:n,ocrUsed,ocrConfidence,origName,learnedCount:learned.n,learnedFrom:learned.from,
       body:(useLayout?layoutParts:flowParts).join(sep),
       flowBody:flowParts.join(sep),
-      plainText,title,
+      plainText,
       fileName:file.name,
       baseName:file.name.replace(/\.[a-z0-9]+$/i,"")
     };
@@ -630,10 +639,17 @@ function loadTesseract(){
   });
 }
 
-/* rasterise one PDF page for OCR at 2x (about 144 DPI) */
+/* canvas ceilings for OCR: total pixels, and either side (very long receipt
+   screenshots) — beyond these browsers may hand back a blank canvas */
+const MAX_OCR_PIXELS = 16e6, MAX_OCR_SIDE = 12000;
+const fitScale = (w, h, want) => Math.min(want, Math.sqrt(MAX_OCR_PIXELS / (w * h)), MAX_OCR_SIDE / Math.max(w, h));
+
+/* rasterise one PDF page for OCR at 2x (about 144 DPI), less for huge pages */
 async function rasterisePdfPage(doc,p){
   const page = await doc.getPage(p);
-  const viewport = page.getViewport({ scale: 2.0 });
+  const size = page.getViewport({ scale: 1 });
+  const scale = fitScale(size.width, size.height, 2);
+  const viewport = page.getViewport({ scale });
   const canvas = document.createElement("canvas");
   canvas.width = viewport.width; canvas.height = viewport.height;
   const ctx = canvas.getContext("2d");
@@ -646,19 +662,18 @@ async function rasterisePdfPage(doc,p){
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvasContext: ctx, viewport }).promise;
   page.cleanup();
-  return { canvas, scale: 2.0 };
+  return { canvas, scale };
 }
 
 /* draw a photo (receipt, bill) onto a canvas for OCR. Phone photos keep their
    resolution — small receipt text needs it — up to a 16 MP ceiling. scale maps
    pixels to notional points as if the image were an A4-width (595 pt) page, so
    renderPage's font-size heuristics see ordinary point sizes. */
-const MAX_OCR_PIXELS = 16e6;
 async function rasteriseImage(file){
   let bmp;
   try { bmp = await createImageBitmap(file); }
   catch (e) { throw new Error("couldn't read this image" + (/heic|heif/i.test(file.type + file.name) ? " — HEIC photos only open in Safari; export it as JPG" : "")); }
-  const f = Math.min(1, Math.sqrt(MAX_OCR_PIXELS / (bmp.width * bmp.height)));
+  const f = fitScale(bmp.width, bmp.height, 1);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bmp.width * f); canvas.height = Math.round(bmp.height * f);
   const ctx = canvas.getContext("2d");
@@ -675,8 +690,7 @@ async function rasteriseImage(file){
    Returns { canvas, f } where f is the upscale factor, or null on failure. */
 function thresholdVariant(src){
   try {
-    let f = src.width < 2500 ? 1.5 : 1;
-    f = Math.min(f, Math.sqrt(MAX_OCR_PIXELS / (src.width * src.height)));
+    const f = fitScale(src.width, src.height, src.width < 2500 ? 1.5 : 1);
     const w = Math.round(src.width * f), h = Math.round(src.height * f);
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
@@ -706,6 +720,17 @@ function thresholdVariant(src){
   } catch (e) { return null; }
 }
 
+/* copy of a canvas turned clockwise by 90, 180 or 270 degrees */
+function rotated(src,deg){
+  const c = document.createElement("canvas"), side = deg % 180 !== 0;
+  c.width = side ? src.height : src.width; c.height = side ? src.width : src.height;
+  const ctx = c.getContext("2d");
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate(deg * Math.PI / 180);
+  ctx.drawImage(src, -src.width / 2, -src.height / 2);
+  return c;
+}
+
 /* words from a Tesseract result (v6+ only fills them via the blocks tree) */
 function ocrWordsOf(data){
   if (data.words && data.words.length) return data.words;
@@ -714,11 +739,20 @@ function ocrWordsOf(data){
   return out;
 }
 const meanConfidence = ws => ws.length ? ws.reduce((a, w) => a + (w.confidence || 0), 0) / ws.length : 0;
-/* how much a read actually recovered: confidence summed over credible words.
-   Mean confidence alone can't compare reads — Tesseract may silently skip a
-   faint region and score the rest highly — so a read that recovers more words
-   at similar confidence wins. */
-const readScore = ws => ws.reduce((a, w) => a + ((w.confidence || 0) >= 50 ? w.confidence : 0), 0);
+/* how much a read actually recovered: confidence summed over the characters of
+   credible words. Mean confidence alone can't compare reads — Tesseract may
+   silently skip a faint region and score the rest highly. Counted by character,
+   not word, so splitting "22.00" into "22." and "00" earns nothing. */
+const readScore = ws => ws.reduce((a, w) => a + ((w.confidence || 0) >= 50 ? w.confidence * w.text.replace(/[^A-Za-z0-9]/g, "").length : 0), 0);
+/* Tesseract can read sideways text well by itself, but the word boxes stay
+   sideways and rows can't be rebuilt from them: most words are taller than wide */
+const isSideways = ws => {
+  const long = ws.filter(w => w.text.trim().length >= 3);
+  return long.length >= 3 && long.filter(w => w.bbox.y1 - w.bbox.y0 > w.bbox.x1 - w.bbox.x0).length > long.length / 2;
+};
+/* rejoin prices OCR has split at the decimal point ("22. 00", "8 .00"), at the
+   end of a line only, where receipts print them */
+const fixSplitCents = l => l.replace(/(^|[\s$])([0-9][0-9,]*)(?:\. | \.)([0-9]{2})$/, "$1$2.$3");
 
 /* OCR n pages; getPage(i) resolves to { canvas, scale } for 1-based page i,
    where scale is canvas pixels per notional point. alwaysRetry tries the
@@ -731,6 +765,9 @@ async function runOcr(n,getPage,onProgress,{alwaysRetry=false}={}){
   // a page whose mean word confidence is below this gets one retry on an
   // adaptive-threshold variant; the read that recovers more is kept
   const RETRY_BELOW = 80;
+  // text that is upside down or sideways scores far lower than a merely poor
+  // scan, so only then are the other three orientations tried
+  const ROTATE_BELOW = 65;
 
   // Sequential OCR processing; one page is rasterised at a time and its canvas
   // freed afterwards, since a long scan pre-rendered at once could exhaust memory
@@ -763,12 +800,26 @@ async function runOcr(n,getPage,onProgress,{alwaysRetry=false}={}){
       const pageNum = idx + 1;
       onProgress((idx / n) * 100, `OCR: page ${pageNum} of ${n}…`);
       const pc = await getPage(pageNum);
+      const upright = pc.canvas; // as supplied; pc.canvas may become a rotated copy
       
       const activeWorker = await getWorker();
       pagesProcessed++;
       
       try {
         let best = await recognise(activeWorker, pc.canvas);
+        let sideways = isSideways(best.words);
+        if (sideways || best.conf < ROTATE_BELOW) {
+          for (const deg of sideways ? [90, 270] : [180, 90, 270]) {
+            onProgress(((idx + 0.25) / n) * 100, `OCR: page ${pageNum} — trying it rotated…`);
+            const c = rotated(upright, deg);
+            const alt = await recognise(activeWorker, c);
+            if (!isSideways(alt.words) && (sideways || (alt.conf > best.conf && readScore(alt.words) > readScore(best.words)))) {
+              if (pc.canvas !== upright) pc.canvas.width = pc.canvas.height = 0;
+              best = alt; pc.canvas = c; sideways = false;
+            } else c.width = c.height = 0;
+            if (!sideways && best.conf >= RETRY_BELOW) break;
+          }
+        }
         if (alwaysRetry || best.conf < RETRY_BELOW) {
           onProgress(((idx + 0.5) / n) * 100, `OCR: page ${pageNum} — trying a sharpened copy…`);
           const v = thresholdVariant(pc.canvas);
@@ -844,6 +895,7 @@ async function runOcr(n,getPage,onProgress,{alwaysRetry=false}={}){
         });
       } finally {
         pc.canvas.width = pc.canvas.height = 0;
+        upright.width = upright.height = 0;
       }
     }
   } finally {
@@ -868,9 +920,12 @@ function detectType(t){
   [["kwh",3],["kilowatt",2],["electricity",3],["gas usage",2],["megajoule",2],["mj",1],["water usage",2],["kilolitre",2],["meter read",3],["average daily",2],["supply charge",3],["nmi",2],["energy",1]].forEach(([k,w])=>{if(has(k))score.utility+=w;});
   [["net pay",3],["gross pay",3],["gross earnings",2],["superannuation",3],["payg",3],["ytd",2],["year to date",2],["ordinary hours",2],["pay period",2],["employee",1],["tax withheld",3],["leave balance",2]].forEach(([k,w])=>{if(has(k))score.payslip+=w;});
   [["rates notice",4],["council",2],["capital improved value",4],["assessment number",3],["valuation",2],["municipal",2],["waste charge",2],["fire services",2],["rateable",3],["instalment",1],["shire",2]].forEach(([k,w])=>{if(has(k))score.rates+=w;});
-  // "tax invoice" and "gst" also appear on most AU bills, so they only nudge
-  [["receipt",3],["eftpos",3],["subtotal",2],["sub total",2],["sub-total",2],["qty",2],["approved",2],["change due",2],["cash",1],["card",1],["merchant",1],["purchase",1],["gst",1],["tax invoice",1],["thank you",1]].forEach(([k,w])=>{if(has(k))score.receipt+=w;});
-  const best=Object.entries(score).sort((a,b)=>b[1]-a[1])[0];
+  // receipts and one-off tax invoices share a type
+  [["receipt",3],["eftpos",3],["subtotal",2],["sub total",2],["sub-total",2],["qty",2],["approved",2],["change due",2],["cash",1],["card",1],["merchant",1],["purchase",1],["gst",1],["tax invoice",2],["invoice date",1],["invoice n",1],["bill to",1],["thank you",1]].forEach(([k,w])=>{if(has(k))score.receipt+=w;});
+  const ranked=Object.entries(score).sort((a,b)=>b[1]-a[1]);
+  // bills carry receipt words in their payment boilerplate ("tax invoice", "pay
+  // by cash, card or EFTPOS, keep your receipt"), so solid bill evidence wins
+  const best=ranked[0][0]==="receipt"&&ranked[1][1]>=5?ranked[1]:ranked[0];
   return best[1]>=3?best[0]:"document";
 }
 
@@ -1007,46 +1062,84 @@ function refNear(text,labels){
 }
 
 /* receipt amounts: the "$" is often absent ("TOTAL 23.50") or lost by OCR, so
-   it's optional here — but cents are required, so quantities and item codes
-   never pass for money */
-// (?![0-9]) so a 3-decimal unit price like "168.180" isn't read as 168.18
+   cents alone are enough; a whole-dollar figure ("$22") counts only with its
+   "$", so quantities and item codes never pass for money. The tail guards stop
+   "168.180", "24.11.2026" and "10.00%" being read as amounts. */
 const CENTS_RE="([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2}|[0-9]+\\.[0-9]{2})(?![0-9])";
-function amountsNear(text,labels){
-  const out=[];
-  for(const lab of labels)
-    for(const m of text.matchAll(new RegExp(word(lab)+"[^0-9\\n]{0,25}\\$?\\s?"+CENTS_RE,"ig")))
-      out.push(parseFloat(m[1].replace(/,/g,"")));
-  return out;
-}
-/* every cents figure on the rest of the line after each label. Totals rows
-   often carry several columns — "Total 0.00 203.18" is GST then incl-GST —
-   so the first figure after the label isn't necessarily the total */
-function lineAmountsAfter(text,labels){
-  const out=[];
-  for(const lab of labels)
-    for(const m of text.matchAll(new RegExp(word(lab)+"([^\\n]*)","ig")))
-      for(const a of m[1].matchAll(new RegExp(CENTS_RE,"g")))
-        out.push(parseFloat(a[1].replace(/,/g,"")));
-  return out;
-}
+const MONEY_RE="((?<=\\$\\s?)(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{2})?|(?<![0-9.,])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\\.[0-9]{2})(?![0-9]|[.,][0-9]|\\s?%)";
 const money2=v=>v.toFixed(2);
-/* the total is the largest figure on a total/paid line: "Total savings" and
-   "Total GST" are smaller, a paid-in-full "Balance due 0.00" is smaller, and
-   "Subtotal" never matches the whole word */
+const toNum=v=>parseFloat(v.replace(/,/g,""));
+/* the figure that goes with each match of a label regex. Totals rows can carry
+   several columns — "Total 0.00 203.18" is GST then incl-GST — so it's the
+   largest in an unbroken run; any other word ends the run, so the tender in
+   "Total 22.00 Cash 50.00" is never considered */
+function labelledAmounts(text,label){
+  const out=[];
+  for(const m of text.matchAll(new RegExp(label+"([^\\n]*)","ig"))){
+    const rest=m[m.length-1];let run=[],end=0;
+    for(const a of rest.matchAll(new RegExp(MONEY_RE,"g"))){
+      if(run.length&&/[a-z]/i.test(rest.slice(end,a.index).replace(/\b(?:AUD|GST)\b/gi,"")))break;
+      run.push(toNum(a[1]));end=a.index+a[0].length;
+    }
+    if(run.length)out.push(Math.max(...run));
+  }
+  return out;
+}
+/* total, by label from most to least specific. Within a tier the last line
+   wins (a total after discounts or rounding supersedes the one before), flagged
+   as a guess if the lines disagree. Zero ("Balance due 0.00" on a paid invoice)
+   is used only when there is nothing else. */
+const TOTAL_TIERS=[
+  ["(?<![a-z])(?:grand total|(?<!sub[\\s-]*)total\\s*\\(?inc)"],
+  ["(?<![a-z])(?<!sub[\\s-]*)total(?![a-z])(?!\\s*\\(?(?:savings?|saved|discounts?|gst|tax|items?|points|qty|quantity|ex|before|paid|tendered|due|owing|outstanding|payable))"],
+  ["(?<![a-z])(?:total (?:amount )?(?:due|owing|outstanding|payable)|amount (?:due|payable)|balance due)(?![a-z])"],
+  // what was paid is usually the total, but may be a part payment
+  ["(?<![a-z])(?<!cash\\s*)(?:paid|eftpos|visa|mastercard|amex)(?![a-z])(?! by cash)",true]
+];
 function receiptTotal(t){
-  const all=lineAmountsAfter(t,["total","grand total","total paid","amount paid","deposit paid","paid","amount due","balance due"]);
-  return all.length?money2(Math.max(...all)):"";
+  let zero=false;
+  for(const [label,weak] of TOTAL_TIERS){
+    const all=labelledAmounts(t,label),pos=all.filter(v=>v>0);
+    if(pos.length)return {val:money2(pos[pos.length-1]),weak:!!weak||new Set(pos).size>1};
+    if(all.length)zero=true;
+  }
+  return zero?{val:"0.00",weak:true}:{val:""};
 }
-/* first GST figure that is less than the total — "Total incl GST 22.00" sits
-   right next to the word GST and must not be taken for the tax itself */
+/* GST can't exceed 1/11 of the GST-inclusive total, which rules out the
+   neighbours of the word GST that aren't the tax ("Total incl GST 22.00",
+   "ex GST 20.00"). A printed rate — "GST (10%) 2.00" — is stepped over. */
 function receiptGst(t,total){
-  const cap=total?parseFloat(total):Infinity;
-  const gst=amountsNear(t,["gst included","includes gst","incl gst","total gst","gst amount","gst"]).find(v=>v<cap);
-  return gst===undefined?"":money2(gst);
+  const cap=parseFloat(total)>0?parseFloat(total)/11+0.02:Infinity;
+  for(const lab of ["gst included","includes gst","incl gst","total gst","gst amount","gst"])
+    for(const m of t.matchAll(new RegExp(word(lab)+"(?![\\s-]*free)(?:[^0-9\\n]{0,15}[0-9]+(?:\\.[0-9]+)?\\s?%)?[^0-9\\n]{0,25}"+MONEY_RE,"ig")))
+      if(toNum(m[1])<=cap)return money2(toNum(m[1]));
+  return "";
 }
-function guessAbn(t){
-  const m=t.match(/(?<![a-z])a\.?b\.?n\.?\s*:?\s*([0-9]{2})\s?([0-9]{3})\s?([0-9]{3})\s?([0-9]{3})(?![0-9])/i);
-  return m?m.slice(1,5).join(" "):"";
+/* first unlabelled date that is a real one: DATE_RE alone also matches
+   "00 Cash 50" in a row of prices, or a spaced-out phone number */
+function firstRealDate(t){
+  for(const m of t.matchAll(new RegExp("(?<![0-9.,])"+DATE_RE+"(?![0-9])","g"))){
+    const [d,mon,y]=m[0].split(/[\/\-. ]/);
+    const okMonth=/^[0-9]/.test(mon)?(+mon>=1&&+mon<=12&&!/ /.test(m[0])):/^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(mon);
+    if(+d>=1&&+d<=31&&okMonth&&y.length!==3)return tidyDate(m[0]);
+  }
+  return "";
+}
+/* the supplier's ABN. Invoices may print the customer's as well, sometimes
+   first: skip one that follows a customer label on its own line, or sits in a
+   block headed "Bill to" within the three lines above. */
+const CUSTOMER_BLOCK=/^(?:(?:bill(?:ed)?|sold|ship|deliver|invoiced?) to\b|customer(?: details)?\s*:)/i;
+const CUSTOMER_INLINE=/(?:^|[^a-z])(?:(?:bill(?:ed)?|sold|ship|deliver|invoiced?) to\b|(?:to|customer|contact|attn|attention)\s*:)/i;
+function supplierAbn(t){
+  const lines=t.split("\n").map(l=>l.replace(/^#+\s*/,"").trim());
+  for(let i=0;i<lines.length;i++)
+    for(const m of lines[i].matchAll(/(?<![a-z])a\.?b\.?n\.?\s*:?\s*([0-9]{2})\s?([0-9]{3})\s?([0-9]{3})\s?([0-9]{3})(?![0-9])/ig)){
+      if(CUSTOMER_INLINE.test(lines[i].slice(0,m.index)))continue;
+      // only an ABN without a name of its own belongs to the block above
+      if(!/[a-z]{3}/i.test(lines[i].slice(0,m.index))&&lines.slice(Math.max(0,i-3),i).some(l=>CUSTOMER_BLOCK.test(l)))continue;
+      return m.slice(1,5).join(" ");
+    }
+  return "";
 }
 /* merchant, in order of reliability, from the top of the document only (the
    customer's details and footer boilerplate such as "BPAY Pty Ltd" live
@@ -1059,10 +1152,11 @@ const COMPANY_RE=/((?:[A-Z][A-Za-z&'.-]*\s+){0,4}(?:Pty\.?\s?Ltd\.?|PTY\.?\s?LTD
 const CUSTOMER_LABEL=/(?:^|[^a-z])(?:to|contact|customer|name|attn|attention|registered to)\s*:?\s*$/i;
 const ABN_NUM_RE=/A\.?B\.?N\.?\s*:?\s*[0-9]{2}\s?[0-9]{3}\s?[0-9]{3}\s?[0-9]{3}(?![0-9])/;
 const NOT_A_NAME=/^(?:tax invoice|receipt|invoice|order|statement|confirmation|welcome|thank you|page\b)/i;
-const looksLikeName=s=>(s.match(/[A-Za-z]/g)||[]).length>=3&&s.length<=50&&!/[0-9]{3,}/.test(s)&&!/:/.test(s)&&!NOT_A_NAME.test(s);
+const looksLikeName=s=>(s.match(/[A-Za-z]/g)||[]).length>=3&&s.length<=50&&!/[0-9]{3,}/.test(s)&&!/:/.test(s)&&!NOT_A_NAME.test(s)&&!CUSTOMER_BLOCK.test(s);
 function guessMerchant(t){
   const lines=t.split("\n").map(l=>l.replace(/^#+\s*/,"").trim()).slice(0,12);
   for(const line of lines){
+    if(CUSTOMER_BLOCK.test(line))continue;
     const m=line.match(COMPANY_RE);
     if(m&&!CUSTOMER_LABEL.test(line.slice(0,m.index)))return {name:m[1].trim()};
   }
@@ -1130,12 +1224,11 @@ function extractFields(type,t){
     add("type","receipt");
     const mer=guessMerchant(t);
     add("merchant",mer.name,mer.weak);
-    add("abn",guessAbn(t));
-    const firstDate=t.match(new RegExp(DATE_RE));
-    pick("date",dateNear(t,["date","dated","date/time"]),firstDate?tidyDate(firstDate[0]):"");
+    add("abn",supplierAbn(t));
+    pick("date",dateNear(t,["date","dated","date/time"]),firstRealDate(t));
     const total=receiptTotal(t);
-    add("total",total);
-    add("gst",receiptGst(t,total));
+    add("total",total.val,total.weak);
+    add("gst",receiptGst(t,total.val));
     add("payment",guessPayment(t));
   } else {
     add("type","document");
@@ -1256,14 +1349,41 @@ const loadLearned=()=>{try{return JSON.parse(localStorage.getItem(LEARN_KEY))||{
 const saveLearned=o=>{try{localStorage.setItem(LEARN_KEY,JSON.stringify(o));return true;}catch(e){return false;}};
 const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 const nameOf=fields=>(fields.find(f=>NAME_FIELDS.has(f.key))||{}).val||"";
-/* a document is filed under the supplier's ABN when one is printed (stable
-   even when the name is misread) and under the supplier name */
+const lower=v=>String(v||"").toLowerCase().trim();
+/* a document is filed under the supplier's ABN when one is printed and under
+   the supplier's correct name — never a misread name, which unrelated
+   suppliers can share ("Your purchase") */
 function supplierKeys(type,text,name){
   const keys=[];
-  const abn=text&&guessAbn(text);
+  const abn=supplierAbn(text);
   if(abn)keys.push("abn:"+abn.replace(/\s/g,""));
-  if(name)keys.push("name:"+type+":"+name.toLowerCase().trim());
+  if(name)keys.push("name:"+type+":"+lower(name));
   return keys;
+}
+const learnedName=entry=>{const k=Object.keys(entry).find(x=>NAME_FIELDS.has(x));return k?entry[k].value:"";};
+/* key of the learned entry for this document, or "" */
+function findLearned(store,type,text,fields){
+  const nf=fields.find(f=>NAME_FIELDS.has(f.key))||{};
+  const name=lower(nf.val),sure=name&&!nf.weak;
+  for(const k of supplierKeys(type,text,nf.val)){
+    const e=store[k]&&store[k][type];
+    if(!e)continue;
+    if(k.startsWith("abn:")){
+      // "@names" holds the names this ABN has gone by. A confident different
+      // name means the ABN isn't the supplier's (say, your own on an invoice).
+      if(sure&&e["@names"]&&!e["@names"].includes(name))continue;
+    }else if(learnedName(e)&&lower(learnedName(e))!==name)continue; // filed under a misread name by an older version
+    return k;
+  }
+  // name unread or only guessed: look for a learned supplier name near the top
+  if(!sure){
+    const head=lower(text.split("\n").slice(0,12).join("\n"));
+    for(const k of Object.keys(store)){
+      const e=k.startsWith("name:"+type+":")&&store[k][type],n=e&&lower(learnedName(e));
+      if(n&&n.length>=4&&k==="name:"+type+":"+n&&new RegExp("(?<![a-z0-9])"+reEsc(n)+"(?![a-z0-9])").test(head))return k;
+    }
+  }
+  return "";
 }
 // ref: order/invoice/reference codes such as "SO003134348" (letters + digits)
 const KIND_RE={money:CENTS_RE,date:"("+DATE_RE+")",number:"([0-9][0-9.,\\-\\/]*[0-9]|[0-9])",ref:"(?<![A-Za-z0-9])([A-Za-z]*[0-9][A-Za-z0-9\\-\\/]{2,})(?![A-Za-z0-9])"};
@@ -1314,20 +1434,22 @@ function valueByLabel(text,{label,skip,kind}){
   }
   return "";
 }
-/* fill fields from this supplier's learned rules; returns how many applied */
+/* fill fields from this supplier's learned rules; returns how many applied
+   and the entry they came from */
 function applyLearned(type,text,fields){
   const store=loadLearned();
-  const entry=supplierKeys(type,text,nameOf(fields)).map(k=>store[k]&&store[k][type]).find(Boolean);
-  if(!entry)return 0;
+  const from=findLearned(store,type,text,fields);
+  if(!from)return {n:0,from};
   let n=0;
-  for(const [key,rule] of Object.entries(entry)){
+  for(const [key,rule] of Object.entries(store[from][type])){
+    if(key.startsWith("@"))continue;
     const val=rule.value!==undefined?rule.value:valueByLabel(text,rule);
     if(!val)continue;
     let f=fields.find(x=>x.key===key);
     if(!f){f={key,val:""};fields.push(f);}
     f.val=val;f.learned=true;f.weak=false;n++;
   }
-  return n;
+  return {n,from};
 }
 /* learn from fields you changed since extraction; called on export */
 function learnFromEdits(){
@@ -1343,12 +1465,16 @@ function learnFromEdits(){
     if(found)rules[f.key]={label:found.label,skip:found.skip,kind};
   }
   if(!Object.keys(rules).length)return 0;
-  // file under the ABN, the corrected name and the name as first extracted
-  // (a misread name will be misread the same way next time)
-  const keys=new Set([...supplierKeys(r.type,r.plainText,nameOf(state.fields)),...supplierKeys(r.type,"",r.origName)]);
-  if(!keys.size)return 0;
+  const name=nameOf(state.fields);
+  const keys=supplierKeys(r.type,r.plainText,name);
+  if(!keys.length)return 0;
   const store=loadLearned();
-  for(const k of keys){store[k]=store[k]||{};store[k][r.type]={...(store[k][r.type]||{}),...rules};}
+  for(const k of keys){
+    store[k]=store[k]||{};
+    const old=store[k][r.type]||{};
+    store[k][r.type]={...old,...rules};
+    if(k.startsWith("abn:"))store[k][r.type]["@names"]=[...new Set([...(old["@names"]||[]),lower(r.origName),lower(name)])].filter(Boolean);
+  }
   if(!saveLearned(store))return 0;
   state.fields.forEach(f=>{f.orig=f.val;});
   return Object.keys(rules).length;
@@ -1356,7 +1482,7 @@ function learnFromEdits(){
 function forgetSupplier(){
   const r=state.result;if(!r)return;
   const store=loadLearned();
-  for(const k of [...supplierKeys(r.type,r.plainText,nameOf(state.fields)),...supplierKeys(r.type,"",r.origName)])
+  for(const k of [r.learnedFrom,...supplierKeys(r.type,r.plainText,nameOf(state.fields))])
     if(store[k])delete store[k][r.type];
   saveLearned(store);
   toast("Forgotten — re-run extraction for a fresh read");
@@ -1454,8 +1580,10 @@ function cleanMarkdown(md){
   }
   return out.join("\n");
 }
+/* built from the fields as they stand, so corrections reach the title too */
+const currentTitle=()=>titleFor(state.result.type,state.fields,state.result.fileName);
 function fullMarkdown(){
-  return cleanMarkdown(buildFrontMatter()+"\n\n# "+state.result.title+"\n\n"+state.result.body.trim()+"\n");
+  return cleanMarkdown(buildFrontMatter()+"\n\n# "+currentTitle()+"\n\n"+state.result.body.trim()+"\n");
 }
 
 /* { title, content, tags } note JSON — matches the shape a note-taking app's
@@ -1467,7 +1595,7 @@ function buildJson(){
   const body=r.flowBody.trim();
   const content=summary?summary+"\n\n"+body:body;
   const tags=tagsFor(r.type,state.fields);
-  const note={title:r.title,content};
+  const note={title:currentTitle(),content};
   if(tags.length)note.tags=tags;
   return JSON.stringify([note],null,2);
 }
@@ -1482,7 +1610,7 @@ function renderViewer(){
     const card=document.createElement("div");card.className="fmcard";
     card.innerHTML=state.fields.filter(f=>f.key).map(f=>`<span class="k">${escapeHtml(f.key)}</span>: ${escapeHtml(f.val||"—")}`).join("<br>");
     const div=document.createElement("div");div.className="rendered";
-    div.innerHTML=renderSafeMarkdown("# "+state.result.title+"\n\n"+state.result.body.trim());
+    div.innerHTML=renderSafeMarkdown("# "+currentTitle()+"\n\n"+state.result.body.trim());
     body.innerHTML="";body.appendChild(card);body.appendChild(div);
   }
 }

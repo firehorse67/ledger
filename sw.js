@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ledger-shell-v5';
+const CACHE_NAME = 'ledger-shell-v6';
 const ASSETS = [
   './index.html',
   './favicon.ico',

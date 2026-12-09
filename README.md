@@ -31,7 +31,7 @@ Auto-detected by keyword scoring, or set manually with the type buttons:
 | **Utility bill** | Provider, account, meter ID (NMI/MIRN/serial), period, usage with unit (kWh/MJ/kL), avg daily usage, amount due, due date |
 | **Payslip** | Employer, pay period, pay date, gross, tax, super guarantee, salary sacrifice super, net, YTD gross |
 | **Rates notice** | Council, assessment number, financial year, capital improved value, rateable value, amount due, due date |
-| **Receipt** | Merchant, ABN, date, total, GST, payment method (EFTPOS, card type, cash, Apple/Google Pay) |
+| **Receipt or tax invoice** | Merchant, ABN, date, total, GST, payment method (EFTPOS, card type, cash, Apple/Google Pay) |
 
 If auto-detect can't confidently match one of these types, it falls back to a generic document (date + amount) and suggests pdftext. Structured-type detection is tuned for Australian providers, councils, and terminology (NMI, PAYG, SG, kilolitre, etc.).
 
@@ -52,7 +52,7 @@ The "Preserve original layout" toggle controls this for native-text PDFs. Photos
 
 1. Save `index.html` to your machine (keep `sw.js` alongside it if you want offline/PWA support)
 2. Open it in any modern browser — no server, no install
-3. Drop or choose a PDF, or a photo of a receipt or bill (JPG, PNG, WebP; HEIC in Safari)
+3. Drop or choose a PDF, or a photo of a receipt or bill (JPG, PNG, WebP; HEIC in Safari). You can also paste a screenshot with Ctrl+V / Cmd+V
 4. Pick a type if auto-detect guesses wrong
 5. Review and correct the extracted fields
 6. Download `.md`, `.json`, or copy the Markdown to clipboard
@@ -69,11 +69,11 @@ Keep a copy on each machine you use. There is no hosted version — though if yo
 - **Readable reconstruction** — wrapped lines are rejoined into paragraphs for prose, with an optional layout-preserving mode for tabular documents
 - **Heading detection** — font size metadata promotes section headers to Markdown `##`
 - **Text normalisation** — ligatures (`ﬁ→fi`), smart quotes, en/em dashes, non-breaking spaces cleaned automatically
-- **Photos and scanned PDFs** — photos, and PDFs with no text layer, are read with Tesseract.js, loaded on demand. A page that reads poorly (mean word confidence under 80%) is retried once on a sharpened, adaptively thresholded copy and the better read is kept, which helps with faded thermal receipts and uneven phone lighting. Results carry an "OCR'd" badge with the confidence score, since accuracy is lower than a native text layer
+- **Photos and scanned PDFs** — photos, and PDFs with no text layer, are read with Tesseract.js, loaded on demand. Photos, and scanned pages that read poorly (mean word confidence under 80%), get a second read on a sharpened, adaptively thresholded copy and the better read is kept, which helps with faded thermal receipts and uneven phone lighting. Sideways and upside-down pages are turned automatically. Results carry an "OCR'd" badge with the confidence score, since accuracy is lower than a native text layer
 - **Password-protected PDFs** — encrypted payslips and statements are unlocked locally; the password is typed into the page, used only by PDF.js in memory, and never stored
 - **Editable front-matter** — review and correct any field before export; add custom fields
 - **Learns each supplier's layout** — when you correct a field (or add one, such as an order number) and export, Ledger notes the label printed beside that value and saves it for that supplier, keyed by ABN and name. The next document from the same supplier fills those fields automatically, marked "learned". Rules live only in this browser's local storage; "Forget" in the field panel clears a supplier
-- **Best-guess flags** — values that came from a last-resort rule (an unlabelled date, the first name-like line) get a dashed outline and a "best guess" tag, so you know what to check first
+- **Best-guess flags** — values that came from a last-resort rule (an unlabelled date, the first name-like line, one of several differing totals) get a dashed outline and a "best guess" tag, so you know what to check first
 - **GST check for receipts** — the GST field shows what 1/11 of the total would be, and flags a GST figure larger than that
 - **JSON export** — summary line placed at the top of note content so AI assistants see all key figures within their context preview window
 - **Installable** — if you host the file over http/https (rather than opening it as a local file), it's an installable PWA with offline support after first load
@@ -103,6 +103,16 @@ This tool began as a fork of [LiteDoc](https://github.com/0xovo/LiteDoc) by [0xo
 - [Tesseract.js](https://tesseract.projectnaptha.com/) — OCR, loaded only for photos and scanned PDFs (Apache 2.0)
 - [Inter](https://rsms.me/inter/) — UI font (SIL Open Font Licence)
 - [JetBrains Mono](https://www.jetbrains.com/legalforms/fonts/) — monospace font (SIL Open Font Licence)
+
+---
+
+## Tests
+
+The extraction and learning rules have regression tests, using invented receipts. With Node installed (no packages needed):
+
+```bash
+node --test tests/*.test.mjs
+```
 
 ---
 
