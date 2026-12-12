@@ -10,6 +10,12 @@ For general PDFs (reports, letters, transcripts, long documents) use [pdftext](h
 
 **Nothing is uploaded. Everything runs in your browser.**
 
+> **Run Ledger from your own computer.** It handles sensitive financial documents — payslips, bills, rates notices — so use a copy on your own machine (see [Run it locally](#run-it-locally)), not one hosted online. There is no official hosted version.
+>
+> **Check the figures.** Fields are extracted automatically and can be wrong; check them against the original before relying on them.
+>
+> **Provided as-is** under the [MIT licence](LICENSE), without warranty.
+
 ---
 
 ## What it does
@@ -48,16 +54,38 @@ The "Preserve original layout" toggle controls this for native-text PDFs. Photos
 
 ---
 
-## How to use
+## Run it locally
 
-1. Save `index.html` to your machine (keep `sw.js` alongside it if you want offline/PWA support)
-2. Open it in any modern browser — no server, no install
-3. Drop or choose a PDF, or a photo of a receipt or bill (JPG, PNG, WebP; HEIC in Safari). You can also paste a screenshot with Ctrl+V / Cmd+V
-4. Pick a type if auto-detect guesses wrong
-5. Review and correct the extracted fields
-6. Download `.md`, `.json`, or copy the Markdown to clipboard
+Ledger is a folder of static files: `index.html`, `sw.js`, the icons and `vendor/` (the bundled PDF.js, Tesseract.js OCR engine, English OCR data and fonts). It loads nothing from the internet, so once you have the folder it works offline.
 
-Keep a copy on each machine you use. There is no hosted version — though if you host `index.html` yourself over http/https (with `sw.js` alongside it), your browser will offer to install it as an app with offline support.
+**1. Get the folder.** Either `git clone https://github.com/firehorse67/ledger.git`, or on GitHub choose **Code → Download ZIP** and unzip it. Keep the files together; `vendor/` must sit beside `index.html`.
+
+**2. Serve it on your own machine.** Open a terminal in the folder and start a local web server bound to `127.0.0.1`, so only your computer can reach it. Python 3 is the simplest.
+
+Linux (Python 3 is usually already installed):
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Windows (install Python 3 from [python.org](https://www.python.org/downloads/) or the Microsoft Store if `py` isn't found), in PowerShell or Command Prompt:
+
+```bat
+py -m http.server 8000 --bind 127.0.0.1
+```
+
+**3. Open <http://127.0.0.1:8000/>** in your browser. Leave the terminal open while you use Ledger; press Ctrl+C there to stop the server.
+
+After the first visit the browser keeps a cached copy, and can install Ledger as an app (look for the install icon in the address bar). The server still needs to be running to load it, but nothing leaves your computer either way.
+
+**Why not just double-click `index.html`?** Pages opened as `file://` have no web origin, so Chrome and Edge refuse to load the bundled PDF.js module and the OCR workers from disk, and service workers (offline support and app install) only work over `http://`. Some browsers may partly work from a file, but the local server is the reliable way.
+
+### Using it
+
+1. Drop or choose a PDF, or a photo of a receipt or bill (JPG, PNG, WebP; HEIC in Safari). You can also paste a screenshot with Ctrl+V / Cmd+V
+2. Pick a type if auto-detect guesses wrong
+3. Review and correct the extracted fields
+4. Download `.md`, `.json`, or copy the Markdown to clipboard
 
 ---
 
@@ -76,7 +104,8 @@ Keep a copy on each machine you use. There is no hosted version — though if yo
 - **Best-guess flags** — values that came from a last-resort rule (an unlabelled date, the first name-like line, one of several differing totals) get a dashed outline and a "best guess" tag, so you know what to check first
 - **GST check for receipts** — the GST field shows what 1/11 of the total would be, and flags a GST figure larger than that
 - **JSON export** — summary line placed at the top of note content so AI assistants see all key figures within their context preview window
-- **Installable** — if you host the file over http/https (rather than opening it as a local file), it's an installable PWA with offline support after first load
+- **Fully local** — PDF.js, Tesseract.js, the English OCR data and the fonts are bundled in `vendor/`, and a Content-Security-Policy stops the page contacting any other host
+- **Installable** — served from your own machine over `http://127.0.0.1`, it's an installable PWA with offline support after first load
 
 ---
 
@@ -92,15 +121,17 @@ This tool began as a fork of [LiteDoc](https://github.com/0xovo/LiteDoc) by [0xo
 - **Word-level OCR** — the Tesseract.js path reads photos directly and rasterises PDF pages one at a time, retries low-confidence pages on an adaptive-threshold variant, recognises word by word, and rebuilds line/paragraph structure from word bounding boxes; the worker is recycled periodically to keep memory in check
 - **Text normalisation pass** — ligature and encoding artefact cleanup applied to every extracted text item
 - **Separate super fields** — super guarantee and salary sacrifice are extracted into distinct fields with correctly prioritised label matching
-- **Installable PWA shell** — icons and a service worker (`sw.js`) that pre-caches the app shell and CDN libraries for offline use
+- **Installable PWA shell** — icons and a service worker (`sw.js`) that pre-caches the app shell and the bundled libraries for offline use
 
 ---
 
-## Dependencies (all CDN, no install)
+## Dependencies (bundled in `vendor/`, no install)
 
-- [PDF.js](https://mozilla.github.io/pdf.js/) — PDF parsing (Mozilla, Apache 2.0)
-- [PDF.js data files](https://www.npmjs.com/package/pdfjs-dist) — image decoders (JPEG 2000, JBIG2), character maps and standard fonts, fetched from jsdelivr only when a PDF needs them
-- [Tesseract.js](https://tesseract.projectnaptha.com/) — OCR, loaded only for photos and scanned PDFs (Apache 2.0)
+Pinned versions, copied unchanged from npm with their licence files; [vendor/README.md](vendor/README.md) lists exactly what was taken and how to update it.
+
+- [PDF.js](https://mozilla.github.io/pdf.js/) 6.5.438 — PDF parsing (Mozilla, Apache 2.0)
+- [PDF.js data files](https://www.npmjs.com/package/pdfjs-dist) — image decoders (JPEG 2000, JBIG2), character maps and standard fonts, loaded only when a PDF needs them
+- [Tesseract.js](https://tesseract.projectnaptha.com/) 7.0.0 with tesseract.js-core 7.0.0 and English `best_int` data — OCR, loaded only for photos and scanned PDFs (Apache 2.0)
 - [Inter](https://rsms.me/inter/) — UI font (SIL Open Font Licence)
 - [JetBrains Mono](https://www.jetbrains.com/legalforms/fonts/) — monospace font (SIL Open Font Licence)
 
@@ -120,7 +151,7 @@ node --test tests/*.test.mjs
 
 - Field extraction is heuristic — always review the front-matter before trusting numbers
 - Learned layouts are stored per browser, so each machine (and each browser) learns separately; clearing site data clears them
-- Photos and scanned (image-only) PDFs are read via on-demand OCR, which needs network access on first use and is noticeably slower and less accurate than a native text layer — double-check every field, especially names and figures
+- Photos and scanned (image-only) PDFs are read via on-demand OCR, which is noticeably slower and less accurate than a native text layer — double-check every field, especially names and figures
 - For difficult historical or handwritten scans, a vision-capable AI model reading a page image will usually out-read the built-in OCR; Ledger's OCR is a convenient local fallback, not a specialist handwriting engine
 - Tuned for Australian documents; results will vary for non-AU formats
 - The original PDF remains your legal record — the extracted note is a working copy for search and AI queries
