@@ -1,24 +1,24 @@
-const CACHE_NAME = 'ledger-shell-v7';
+const CACHE_NAME = 'ledger-shell-v8';
 // Everything Ledger needs is served from its own folder (see vendor/), so the
 // shell, both libraries, the fonts and the English OCR data are cached up
 // front. The pdf.js data files, and the one OCR engine build this browser
 // picks (of three, about 4 MB each), are cached the first time they load.
 const ASSETS = [
   './',
-  './index.html',
+  './site.webmanifest',
   './favicon.ico',
   './favicon-16x16.png',
   './favicon-32x32.png',
   './apple-touch-icon.png',
   './android-chrome-192x192.png',
   './android-chrome-512x512.png',
-  './vendor/fonts/fonts.css',
-  './vendor/fonts/inter-latin-400-normal.woff2',
-  './vendor/fonts/inter-latin-500-normal.woff2',
-  './vendor/fonts/inter-latin-600-normal.woff2',
-  './vendor/fonts/inter-latin-700-normal.woff2',
-  './vendor/fonts/jetbrains-mono-latin-400-normal.woff2',
-  './vendor/fonts/jetbrains-mono-latin-500-normal.woff2',
+  './vendor/fonts-5.3.1/fonts.css',
+  './vendor/fonts-5.3.1/inter-latin-400-normal.woff2',
+  './vendor/fonts-5.3.1/inter-latin-500-normal.woff2',
+  './vendor/fonts-5.3.1/inter-latin-600-normal.woff2',
+  './vendor/fonts-5.3.1/inter-latin-700-normal.woff2',
+  './vendor/fonts-5.3.1/jetbrains-mono-latin-400-normal.woff2',
+  './vendor/fonts-5.3.1/jetbrains-mono-latin-500-normal.woff2',
   './vendor/pdfjs-6.5.438/pdf.min.mjs',
   './vendor/pdfjs-6.5.438/pdf.worker.min.mjs',
   './vendor/tesseract.js-7.0.0/tesseract.min.js',
@@ -68,7 +68,7 @@ self.addEventListener('fetch', (e) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match(e.request).then((cached) => cached || caches.match('./index.html')))
+        .catch(() => caches.match(e.request).then((cached) => cached || caches.match('./')))
     );
     return;
   }
