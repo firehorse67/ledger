@@ -10,7 +10,11 @@ For general PDFs (reports, letters, transcripts, long documents) use [pdftext](h
 
 **Nothing is uploaded. Everything runs in your browser.**
 
-> **Run Ledger from your own computer.** It handles sensitive financial documents — payslips, bills, rates notices — so use a copy on your own machine (see [Run it locally](#run-it-locally)), not one hosted online. There is no official hosted version.
+Use it at **[ledger.goreyapps.com](https://ledger.goreyapps.com)**, or run your own copy.
+
+> **Your files never leave your device.** The hosted site only delivers the app; your documents are read in your browser and never uploaded.
+>
+> **For sensitive documents, run Ledger on your own computer.** Payslips, bills and rates notices are sensitive, and a copy served from your own machine doesn't depend on anyone else's server. See [Run it locally](#run-it-locally).
 >
 > **Check the figures.** Fields are extracted automatically and can be wrong; check them against the original before relying on them.
 >
@@ -56,7 +60,7 @@ The "Preserve original layout" toggle controls this for native-text PDFs. Photos
 
 ## Run it locally
 
-Ledger is a folder of static files: `index.html`, `sw.js`, the icons and `vendor/` (the bundled PDF.js, Tesseract.js OCR engine, English OCR data and fonts). It loads nothing from the internet, so once you have the folder it works offline.
+For sensitive documents, run your own copy rather than the hosted site. Ledger is a folder of static files: `index.html`, `sw.js`, the icons and `vendor/` (the bundled PDF.js, Tesseract.js OCR engine, English OCR data and fonts). It loads nothing from the internet, so once you have the folder it works offline.
 
 **1. Get the folder.** Either `git clone https://github.com/firehorse67/ledger.git`, or on GitHub choose **Code → Download ZIP** and unzip it. Keep the files together; `vendor/` must sit beside `index.html`.
 
@@ -76,7 +80,7 @@ py -m http.server 8000 --bind 127.0.0.1
 
 **3. Open <http://127.0.0.1:8000/>** in your browser. Leave the terminal open while you use Ledger; press Ctrl+C there to stop the server.
 
-After the first visit the browser keeps a cached copy, and can install Ledger as an app (look for the install icon in the address bar). The server still needs to be running to load it, but nothing leaves your computer either way.
+After the first visit the browser keeps a cached copy, and can install Ledger as an app (use the **Install App** button at the top of the page, which appears when the browser offers it, or the install icon in the address bar). The server still needs to be running to load it, but nothing leaves your computer either way.
 
 **Why not just double-click `index.html`?** Pages opened as `file://` have no web origin, so Chrome and Edge refuse to load the bundled PDF.js module and the OCR workers from disk, and service workers (offline support and app install) only work over `http://`. Some browsers may partly work from a file, but the local server is the reliable way.
 
@@ -105,7 +109,7 @@ After the first visit the browser keeps a cached copy, and can install Ledger as
 - **GST check for receipts** — the GST field shows what 1/11 of the total would be, and flags a GST figure larger than that
 - **JSON export** — summary line placed at the top of note content so AI assistants see all key figures within their context preview window
 - **Fully local** — PDF.js, Tesseract.js, the English OCR data and the fonts are bundled in `vendor/`, and a Content-Security-Policy stops the page contacting any other host
-- **Installable** — served from your own machine over `http://127.0.0.1`, it's an installable PWA with offline support after first load
+- **Installable** — from the hosted site or your own `http://127.0.0.1` copy, it's an installable PWA with offline support after first load
 
 ---
 
@@ -134,6 +138,12 @@ Pinned versions, copied unchanged from npm with their licence files; [vendor/REA
 - [Tesseract.js](https://tesseract.projectnaptha.com/) 7.0.0 with tesseract.js-core 7.0.0 and English `best_int` data — OCR, loaded only for photos and scanned PDFs (Apache 2.0)
 - [Inter](https://rsms.me/inter/) — UI font (SIL Open Font Licence)
 - [JetBrains Mono](https://www.jetbrains.com/legalforms/fonts/) — monospace font (SIL Open Font Licence)
+
+---
+
+## Hosting
+
+The public site is a Cloudflare Worker that serves this repository's `main` branch as static files, with no build step. `wrangler.jsonc` holds its settings, `.assetsignore` keeps non-app files (READMEs, tests, config) off the site, and `_headers` sets the security and caching headers. A local server ignores all three.
 
 ---
 

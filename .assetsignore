@@ -1,0 +1,14 @@
+# Files in the repository that are not part of the app, so Cloudflare doesn't serve them.
+# Same syntax as .gitignore. _headers is read by Cloudflare and never served.
+# The LICENSE files inside vendor/ stay served alongside the libraries they cover.
+.git
+.gitignore
+.assetsignore
+.wrangler
+node_modules
+README.md
+*.local.md
+/wrangler.jsonc
+/LICENSE
+/screenshot.png
+/tests

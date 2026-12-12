@@ -7,18 +7,18 @@
      so the page may contact no other host: neither a malicious PDF nor a
      compromised library can send document text anywhere.
      'unsafe-inline' covers the inline app script; 'wasm-unsafe-eval' lets the
-     OCR and image decoders run WebAssembly; blob:/data: cover worker, image
-     and manifest URLs the page builds itself. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+     OCR and image decoders run WebAssembly; blob:/data: cover worker and
+     image URLs the page builds itself. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Ledger — Bills · Payslips · Rates · Receipts → Markdown</title>
 <meta name="theme-color" content="#006b54">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="manifest" href="data:application/manifest+json;base64,eyJuYW1lIjoiTGVkZ2VyIOKAlCBCaWxscyDCtyBQYXlzbGlwcyDCtyBSYXRlcyDCtyBSZWNlaXB0cyDihpIgTWFya2Rvd24iLCJzaG9ydF9uYW1lIjoiTGVkZ2VyIiwiZGVzY3JpcHRpb24iOiJMb2NhbC1vbmx5IGJpbGwsIHBheXNsaXAsIHJhdGVzIGFuZCByZWNlaXB0IHRvIE1hcmtkb3duIC8gSlNPTiBjb252ZXJ0ZXIiLCJzdGFydF91cmwiOiIuL2luZGV4Lmh0bWwiLCJzY29wZSI6Ii4vIiwiZGlzcGxheSI6InN0YW5kYWxvbmUiLCJiYWNrZ3JvdW5kX2NvbG9yIjoiI2Y2ZjlmNyIsInRoZW1lX2NvbG9yIjoiIzAwNmI1NCIsImljb25zIjpbeyJzcmMiOiJhbmRyb2lkLWNocm9tZS0xOTJ4MTkyLnBuZyIsInNpemVzIjoiMTkyeDE5MiIsInR5cGUiOiJpbWFnZS9wbmcifSx7InNyYyI6ImFuZHJvaWQtY2hyb21lLTUxMng1MTIucG5nIiwic2l6ZXMiOiI1MTJ4NTEyIiwidHlwZSI6ImltYWdlL3BuZyJ9XX0=">
+<link rel="manifest" href="site.webmanifest">
 
-<link href="vendor/fonts/fonts.css" rel="stylesheet">
+<link href="vendor/fonts-5.3.1/fonts.css" rel="stylesheet">
 
 <style>
   :root{
@@ -92,6 +92,10 @@
   .btn-primary{background:var(--primary);color:#fff}
   .btn-primary:hover{background:var(--primary-h);box-shadow:0 2px 8px rgba(0,107,84,.25)}
   .btn-primary:disabled{background:var(--surface-high);color:var(--on-surface-v);cursor:not-allowed;box-shadow:none}
+  .btn-install{height:34px;padding:0 14px 0 12px;gap:6px;font-size:13px}
+  .btn-install svg{width:16px;height:16px;flex-shrink:0}
+  .top-right{display:flex;align-items:center;gap:14px}
+  @media (max-width:640px){.btn-install .lbl{display:none}.btn-install{padding:0 10px}}
   .btn-ghost{background:transparent;border:1px solid var(--outline);color:var(--primary)}
   .btn-ghost:hover{background:rgba(0,107,84,.06);border-color:var(--primary)}
 
@@ -161,12 +165,15 @@
 
   <header class="top">
     <div class="brand"><h1>Ledger<span class="dot">.</span></h1><span class="tag">bills · payslips · rates · receipts → markdown</span></div>
-    <div class="privacy"><span class="pulse"></span> 100% in-browser · nothing uploaded</div>
+    <div class="top-right">
+      <button id="installApp" class="btn btn-primary btn-install hidden" type="button" aria-label="Install App" title="Install App"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="lbl">Install App</span></button>
+      <div class="privacy"><span class="pulse"></span> 100% in-browser · nothing uploaded</div>
+    </div>
   </header>
   <p class="lede">Turn a bill, payslip, rates notice or receipt — PDF or photo — into Markdown or JSON with the key figures pulled out. Everything runs locally; nothing is sent anywhere.</p>
   <div class="security-notice" role="note">
     <span class="ico-shield" aria-hidden="true">🔒</span>
-    <div><strong>Run Ledger from your own computer.</strong> It handles sensitive financial documents — payslips, bills, rates notices — so use a copy served from your machine, not one hosted online. Figures are extracted automatically: check them before relying on them. Provided as-is under the MIT licence.</div>
+    <div><strong>Your files never leave this device.</strong> Ledger reads them in your browser and uploads nothing. Figures are extracted automatically and it's provided as-is, so check them before relying on them. For sensitive documents, <a href="https://github.com/firehorse67/ledger#run-it-locally" target="_blank" rel="noopener">run Ledger on your own computer</a>.</div>
   </div>
   
   <div id="drop" class="drop">
@@ -267,6 +274,28 @@ const PDFJS_OPTS={
 
 /* installable PWA support. No-op under file:// (SW registration requires http/https),
    and no-op if sw.js isn't alongside this file (e.g. viewed as a lone downloaded copy). */
+/* Install button: shown only while the browser offers to install Ledger
+   (beforeinstallprompt), hidden once it's installed or running as the app */
+{
+  const btn = document.getElementById("installApp");
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let deferredPrompt = null;
+  const hide = () => { deferredPrompt = null; btn.classList.add("hidden"); };
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    if (standalone()) return;
+    deferredPrompt = e;
+    btn.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", hide);
+  btn.addEventListener("click", async () => {
+    if (!deferredPrompt) return;
+    const prompt = deferredPrompt;
+    await prompt.prompt();
+    await prompt.userChoice;
+    hide();
+  });
+}
 if("serviceWorker" in navigator && location.protocol.startsWith("http")){
   navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
 }

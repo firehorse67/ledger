@@ -1,0 +1,16 @@
+// Cloudflare Workers settings: serves Ledger's static files from the repository root, with no
+// server code and no build step. Cloudflare deploys it with `npx wrangler deploy`.
+// .assetsignore keeps the non-app files (README, tests, this file) off the site, and _headers
+// sets the response headers.
+{
+  // Must match the Worker's name in Cloudflare, or every build warns and overrides it.
+  "name": "ledger",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "html_handling": "auto-trailing-slash",
+  },
+  // Lets Cloudflare build a private preview of each pull request (`wrangler preview`). It can
+  // stay empty: the settings above apply to previews too.
+  "previews": {},
+}

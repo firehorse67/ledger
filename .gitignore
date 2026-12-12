@@ -1,2 +1,5 @@
 # Local-only workflow notes (personal, not for the public repo)
 SCANNED-WORKFLOW.local.md
+
+# Wrangler local dev state
+.wrangler/
