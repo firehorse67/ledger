@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ledger-shell-v8';
+const CACHE_NAME = 'ledger-shell-v9';
 // Everything Ledger needs is served from its own folder (see vendor/), so the
 // shell, both libraries, the fonts and the English OCR data are cached up
 // front. The pdf.js data files, and the one OCR engine build this browser
@@ -6,6 +6,7 @@ const CACHE_NAME = 'ledger-shell-v8';
 const ASSETS = [
   './',
   './site.webmanifest',
+  './analytics.js',
   './favicon.ico',
   './favicon-16x16.png',
   './favicon-32x32.png',
@@ -56,6 +57,8 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  // Leave other hosts alone (Tag Manager and Analytics on the hosted copy).
+  if (new URL(e.request.url).origin !== location.origin) return;
 
   // Navigations go network-first for immediate update visibility, falling back to cache
   if (e.request.mode === 'navigate') {
@@ -91,7 +94,7 @@ self.addEventListener('fetch', (e) => {
         if (!networkResponse || networkResponse.status !== 200) {
           return networkResponse;
         }
-        // Ledger contacts no other host, so only its own files are cached
+        // Only Ledger's own files are cached
         const url = new URL(e.request.url);
         if (url.origin === location.origin) {
           const responseToCache = networkResponse.clone();

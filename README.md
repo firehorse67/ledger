@@ -12,7 +12,7 @@ For general PDFs (reports, letters, transcripts, long documents) use [pdftext](h
 
 Use it at **[ledger.goreyapps.com](https://ledger.goreyapps.com)**, or run your own copy.
 
-> **Your files never leave your device.** The hosted site only delivers the app; your documents are read in your browser and never uploaded.
+> **Your files never leave your device.** The hosted site only delivers the app; your documents are read in your browser and never uploaded. The hosted site counts visits with Google Tag Manager (`GTM-T686C64L`, loaded by `analytics.js`), which never sees your documents; your own copy loads nothing from the internet.
 >
 > **For sensitive documents, run Ledger on your own computer.** Payslips, bills and rates notices are sensitive, and a copy served from your own machine doesn't depend on anyone else's server. See [Run it locally](#run-it-locally).
 >
