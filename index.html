@@ -3,11 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<!-- Locks network access to the CDNs the app actually needs, so neither a
-     malicious PDF nor a compromised library can send document text elsewhere.
-     'unsafe-inline' covers the inline app script; 'wasm-unsafe-eval' and blob:
-     are required by the Tesseract OCR worker. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; manifest-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- Ledger loads only its own files (the libraries are vendored in vendor/),
+     so the page may contact no other host: neither a malicious PDF nor a
+     compromised library can send document text anywhere.
+     'unsafe-inline' covers the inline app script; 'wasm-unsafe-eval' lets the
+     OCR and image decoders run WebAssembly; blob:/data: cover worker, image
+     and manifest URLs the page builds itself. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Ledger — Bills · Payslips · Rates · Receipts → Markdown</title>
 <meta name="theme-color" content="#006b54">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -16,9 +18,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="data:application/manifest+json;base64,eyJuYW1lIjoiTGVkZ2VyIOKAlCBCaWxscyDCtyBQYXlzbGlwcyDCtyBSYXRlcyDCtyBSZWNlaXB0cyDihpIgTWFya2Rvd24iLCJzaG9ydF9uYW1lIjoiTGVkZ2VyIiwiZGVzY3JpcHRpb24iOiJMb2NhbC1vbmx5IGJpbGwsIHBheXNsaXAsIHJhdGVzIGFuZCByZWNlaXB0IHRvIE1hcmtkb3duIC8gSlNPTiBjb252ZXJ0ZXIiLCJzdGFydF91cmwiOiIuL2luZGV4Lmh0bWwiLCJzY29wZSI6Ii4vIiwiZGlzcGxheSI6InN0YW5kYWxvbmUiLCJiYWNrZ3JvdW5kX2NvbG9yIjoiI2Y2ZjlmNyIsInRoZW1lX2NvbG9yIjoiIzAwNmI1NCIsImljb25zIjpbeyJzcmMiOiJhbmRyb2lkLWNocm9tZS0xOTJ4MTkyLnBuZyIsInNpemVzIjoiMTkyeDE5MiIsInR5cGUiOiJpbWFnZS9wbmcifSx7InNyYyI6ImFuZHJvaWQtY2hyb21lLTUxMng1MTIucG5nIiwic2l6ZXMiOiI1MTJ4NTEyIiwidHlwZSI6ImltYWdlL3BuZyJ9XX0=">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="vendor/fonts/fonts.css" rel="stylesheet">
 
 <style>
   :root{
@@ -164,6 +164,10 @@
     <div class="privacy"><span class="pulse"></span> 100% in-browser · nothing uploaded</div>
   </header>
   <p class="lede">Turn a bill, payslip, rates notice or receipt — PDF or photo — into Markdown or JSON with the key figures pulled out. Everything runs locally; nothing is sent anywhere.</p>
+  <div class="security-notice" role="note">
+    <span class="ico-shield" aria-hidden="true">🔒</span>
+    <div><strong>Run Ledger from your own computer.</strong> It handles sensitive financial documents — payslips, bills, rates notices — so use a copy served from your machine, not one hosted online. Figures are extracted automatically: check them before relying on them. Provided as-is under the MIT licence.</div>
+  </div>
   
   <div id="drop" class="drop">
     <div class="ico">🧾</div>
@@ -243,16 +247,17 @@
 <div id="toast" class="toast"></div>
 
 <script type="importmap">
-{"integrity":{"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.min.mjs":"sha384-6MTG6VynDVMfHzijur0VKc9BdrA6HaXHZd+pK6iGWh2acDj3CibR0CRwHizMoy1N"}}
+{"integrity":{"./vendor/pdfjs-6.5.438/pdf.min.mjs":"sha384-6MTG6VynDVMfHzijur0VKc9BdrA6HaXHZd+pK6iGWh2acDj3CibR0CRwHizMoy1N"}}
 </script>
 <script type="module">
-import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.min.mjs";
-pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.worker.min.mjs";
+import * as pdfjsLib from "./vendor/pdfjs-6.5.438/pdf.min.mjs";
+pdfjsLib.GlobalWorkerOptions.workerSrc="./vendor/pdfjs-6.5.438/pdf.worker.min.mjs";
 /* pdf.js 6 data files: WebAssembly decoders for JPEG 2000 / JBIG2 images
    (common in scanned bills — without them those pages render blank and OCR
-   reads nothing), character maps, standard fonts and colour profiles.
-   cdnjs doesn't host these, so they come from the matching pdfjs-dist on jsdelivr. */
-const PDFJS_DATA="https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
+   reads nothing), character maps, standard fonts and colour profiles,
+   vendored from the matching pdfjs-dist. Absolute, as pdf.js fetches them
+   from its worker. */
+const PDFJS_DATA=new URL("./vendor/pdfjs-6.5.438/",location.href).href;
 const PDFJS_OPTS={
   wasmUrl:PDFJS_DATA+"wasm/",
   cMapUrl:PDFJS_DATA+"cmaps/",cMapPacked:true,
@@ -630,11 +635,10 @@ function loadTesseract(){
   return new Promise((resolve,reject)=>{
     if(window.Tesseract)return resolve();
     const s=document.createElement("script");
-    s.src="https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js";
+    s.src="./vendor/tesseract.js-7.0.0/tesseract.min.js";
     s.integrity="sha384-2BQ3U3OdKOb0Uczxqr41I9UvZkzr4V9Hv8uSzMMZAlmhsFClvdZX5wi5fDCzG+tM";
-    s.crossOrigin="anonymous";
     s.onload=()=>resolve();
-    s.onerror=()=>reject(new Error("couldn't load OCR engine — check your network connection"));
+    s.onerror=()=>reject(new Error("couldn't load the OCR engine — check the vendor folder sits beside index.html"));
     document.head.appendChild(s);
   });
 }
@@ -758,6 +762,14 @@ const fixSplitCents = l => l.replace(/(^|[\s$])([0-9][0-9,]*)(?:\. | \.)([0-9]{2
    where scale is canvas pixels per notional point. alwaysRetry tries the
    threshold variant on every page, not just low-confidence ones — used for
    photos, where a faint region can be dropped without lowering confidence. */
+/* the OCR worker, its WebAssembly core and the English data all come from
+   vendor/ (tesseract.js would otherwise fetch each one from jsdelivr) */
+const OCR_PATHS = {
+  workerPath: new URL("./vendor/tesseract.js-7.0.0/worker.min.js", location.href).href,
+  corePath: new URL("./vendor/tesseract.js-core-7.0.0/", location.href).href,
+  langPath: new URL("./vendor/tessdata-eng-4.0.0_best_int/", location.href).href,
+  workerBlobURL: false
+};
 async function runOcr(n,getPage,onProgress,{alwaysRetry=false}={}){
   await loadTesseract();
   
@@ -784,7 +796,7 @@ async function runOcr(n,getPage,onProgress,{alwaysRetry=false}={}){
     if (worker) {
       try { await worker.terminate(); } catch (e) {}
     }
-    worker = await window.Tesseract.createWorker(lang, 1);
+    worker = await window.Tesseract.createWorker(lang, 1, OCR_PATHS);
     pagesProcessed = 0;
     return worker;
   }
