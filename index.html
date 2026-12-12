@@ -3,13 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<!-- Ledger loads only its own files (the libraries are vendored in vendor/),
-     so the page may contact no other host: neither a malicious PDF nor a
-     compromised library can send document text anywhere.
+<!-- Ledger loads only its own files (the libraries are vendored in vendor/).
+     The one exception: on the hosted copy at goreyapps.com, analytics.js loads
+     Google Tag Manager for visit statistics, so the page may also contact
+     Google Analytics and Tag Manager, and no other host. Anywhere else,
+     analytics.js does nothing.
      'unsafe-inline' covers the inline app script; 'wasm-unsafe-eval' lets the
      OCR and image decoders run WebAssembly; blob:/data: cover worker and
      image URLs the page builds itself. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://*.googletagmanager.com; worker-src 'self' blob:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Ledger — Bills · Payslips · Rates · Receipts → Markdown</title>
 <meta name="theme-color" content="#006b54">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -17,6 +19,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
+<script src="analytics.js"></script>
 
 <link href="vendor/fonts-5.3.1/fonts.css" rel="stylesheet">
 
@@ -246,7 +249,7 @@
   </div>
 
   <footer>
-    Local-only conversion · PDF.js + your edits. No servers, no tracking, no AI calls from this tool.
+    Local-only conversion · PDF.js + your edits. No servers, no uploads, no AI calls from this tool. The hosted site counts visits with Google Analytics; local copies don't.
     <div class="tech">Field extraction is heuristic and tuned for Australian documents — always review before trusting the numbers.</div>
   </footer>
 </div>
